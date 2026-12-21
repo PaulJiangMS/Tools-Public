@@ -7,6 +7,15 @@
       "files": [
         "SKILL.md"
       ]
+    },
+    {
+      "name": "copilot-direct-connect",
+      "description": "Configure GitHub Copilot Enterprise in Codex using GitHub CLI authentication and verify the WebSocket connection.",
+      "files": [
+        "SKILL.md",
+        "agents/openai.yaml",
+        "scripts/setup.ps1"
+      ]
     }
   ]
 }

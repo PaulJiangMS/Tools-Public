@@ -11,6 +11,10 @@
 - [ghc-worktree-fix](.github/skills/ghc-worktree-fix/SKILL.md): Diagnose Copilot
   desktop Azure Repos worktree authentication failures and, with approval, use a
   host-specific system Git Credential Manager override.
+- [copilot-direct-connect](.github/skills/copilot-direct-connect/SKILL.md): Configure
+  GitHub Copilot Enterprise in Codex on Windows with GitHub CLI authentication.
+  The setup script uses PowerShell 7 and verifies the WebSocket connection before
+  saving the provider.
 
 ### Install on Windows
 
@@ -26,13 +30,19 @@ copies files; it never runs the skill's commands or changes Git credentials.
 The download URL becomes available after these changes are merged to `main`.
 The downloaded `install-skills.ps1` remains in the current directory for review
 and reuse. To list skills instead of installing, add `-List` after
-`.\install-skills.ps1` inside the quoted command. To install only this skill, add
-`-Skill ghc-worktree-fix` there instead. The installer also supports PowerShell 7.
+`.\install-skills.ps1` inside the quoted command. To install a single skill, add
+`-Skill` followed by its name. The installer also supports PowerShell 7.
 
 From a local checkout, use `-SourcePath` to install without network access:
 
 ```powershell
 .\Windows\install-skills.ps1 -SourcePath . -Skill ghc-worktree-fix
+```
+
+To install the direct connection skill in the default Codex skills directory:
+
+```powershell
+.\Windows\install-skills.ps1 -Skill copilot-direct-connect -Destination (Join-Path $HOME '.codex\skills')
 ```
 
 Omit `-Skill` to install all catalog entries, or pass multiple names with

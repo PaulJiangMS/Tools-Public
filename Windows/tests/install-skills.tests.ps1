@@ -23,13 +23,15 @@ function Assert-Fails([scriptblock]$Action, [string]$Expected) {
 }
 
 try {
-    $null = New-Item -ItemType Directory -Path (Split-Path -Parent $fixtureSkill) -Force
-    Copy-Item -LiteralPath (Join-Path $repo ".github\skills\$skillName\SKILL.md") -Destination $fixtureSkill
+    $null = New-Item -ItemType Directory -Path (Join-Path $source '.github') -Force
+    Copy-Item -LiteralPath (Join-Path $repo '.github\skills') -Destination (Join-Path $source '.github\skills') -Recurse
     Copy-Item -LiteralPath (Join-Path $repo 'skills.json') -Destination $catalogPath
     $catalog = Get-Content -LiteralPath $catalogPath -Raw | ConvertFrom-Json
+    $fixtureEntry = $catalog.skills | Where-Object { $_.name -eq $skillName }
+    $expectedRequests = 1 + @($catalog.skills | ForEach-Object { $_.files }).Count
 
     $listed = @(& $installer -SourcePath $source -Destination $destination -List)
-    Assert ($listed.Count -eq 1 -and $listed[0].name -eq $skillName) 'Catalog listing failed.'
+    Assert ($listed.Count -eq $catalog.skills.Count -and $skillName -in $listed.name) 'Catalog listing failed.'
     Assert (-not (Test-Path -LiteralPath $destination)) 'Listing created the destination.'
     Assert-Fails { & $installer -SourcePath $source -Destination $destination -Skill missing } 'Unknown skill'
     & $installer -SourcePath $source -Destination $destination -Skill $skillName -WhatIf
@@ -46,7 +48,7 @@ try {
     & $installer -SourcePath $source -Destination $destination -Force
     Assert (-not (Test-Path -LiteralPath $stale)) 'Replacement retained stale files.'
 
-    $catalog.skills[0].files += 'references/example.txt'
+    $fixtureEntry.files += 'references/example.txt'
     $catalog | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $catalogPath
     Assert-Fails { & $installer -SourcePath $source -Destination $destination -Force } 'Cannot find path'
     Assert ((Get-FileHash -LiteralPath $skillFile).Hash -eq $expectedHash) 'Failed download changed the installed skill.'
@@ -73,11 +75,11 @@ try {
     & $installer -SourcePath $source -Destination $allDestination -Force -WhatIf
     Assert (Test-Path -LiteralPath (Join-Path $allDestination 'example-skill\SKILL.md')) 'Force WhatIf changed an installed skill.'
 
-    $catalog.skills[0].files += '../escape.txt'
+    $fixtureEntry.files += '../escape.txt'
     $catalog | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $catalogPath
     Assert-Fails { & $installer -SourcePath $source -Destination $destination -Force } 'Invalid or duplicate file path'
-    $catalog.skills[0].files = @('SKILL.md')
-    $catalog.skills += $catalog.skills[0]
+    $fixtureEntry.files = @('SKILL.md')
+    $catalog.skills += $fixtureEntry
     $catalog | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $catalogPath
     Assert-Fails { & $installer -SourcePath $source -Destination $destination -Force } 'Invalid or duplicate skill name'
 
@@ -99,7 +101,12 @@ try {
     }
 
     & $installer -Ref test-ref -Destination $destination -Force
-    Assert ($downloadState.Requests.Count -eq 2) 'Remote install did not fetch catalog and skill.'
+    Assert ($downloadState.Requests.Count -eq $expectedRequests) 'Remote install did not fetch all catalog files.'
+    foreach ($relative in @('SKILL.md', 'agents/openai.yaml', 'scripts/setup.ps1')) {
+        $from = Join-Path $repo ".github\skills\copilot-direct-connect\$relative"
+        $to = Join-Path $destination "copilot-direct-connect\$relative"
+        Assert ((Get-FileHash -LiteralPath $from).Hash -eq (Get-FileHash -LiteralPath $to).Hash) "Remote install differs: $relative"
+    }
     Assert ((Get-FileHash -LiteralPath $skillFile).Hash -eq $expectedHash) 'Remote install differs from source.'
     $downloadState.Fail = $true
     Assert-Fails { & $installer -Ref test-ref -Destination $destination -Force } 'Simulated network failure'
