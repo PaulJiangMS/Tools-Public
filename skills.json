@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "skills": [
+    {
+      "name": "ghc-worktree-fix",
+      "description": "Diagnose and repair Copilot desktop Azure Repos worktree authentication failures.",
+      "files": [
+        "SKILL.md"
+      ]
+    }
+  ]
+}
