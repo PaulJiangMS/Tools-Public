@@ -9,7 +9,7 @@
       ]
     },
     {
-      "name": "copilot-direct-connect",
+      "name": "codex-ghc-api-connection",
       "description": "Configure GitHub Copilot Enterprise in Codex using GitHub CLI authentication and verify the WebSocket connection.",
       "files": [
         "SKILL.md",

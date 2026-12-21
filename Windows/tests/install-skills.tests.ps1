@@ -103,8 +103,8 @@ try {
     & $installer -Ref test-ref -Destination $destination -Force
     Assert ($downloadState.Requests.Count -eq $expectedRequests) 'Remote install did not fetch all catalog files.'
     foreach ($relative in @('SKILL.md', 'agents/openai.yaml', 'scripts/setup.ps1')) {
-        $from = Join-Path $repo ".github\skills\copilot-direct-connect\$relative"
-        $to = Join-Path $destination "copilot-direct-connect\$relative"
+        $from = Join-Path $repo ".github\skills\codex-ghc-api-connection\$relative"
+        $to = Join-Path $destination "codex-ghc-api-connection\$relative"
         Assert ((Get-FileHash -LiteralPath $from).Hash -eq (Get-FileHash -LiteralPath $to).Hash) "Remote install differs: $relative"
     }
     Assert ((Get-FileHash -LiteralPath $skillFile).Hash -eq $expectedHash) 'Remote install differs from source.'

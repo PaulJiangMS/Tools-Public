@@ -1,0 +1,4 @@
+interface:
+  display_name: "codex-ghc-api-connection"
+  short_description: "通过 GitHub CLI 配置 Codex 的 Copilot Enterprise 直连并验证连接"
+  default_prompt: "用 $codex-ghc-api-connection 帮我配置 GitHub Copilot Enterprise 直连并验证连接。"

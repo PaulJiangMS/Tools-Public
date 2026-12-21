@@ -1,9 +1,9 @@
 ---
-name: copilot-direct-connect
+name: codex-ghc-api-connection
 description: "为 Codex 配置 GitHub Copilot Enterprise 直连。自动安装 GitHub CLI、引导登录、验证 WebSocket 连接，并按需设为默认。"
 ---
 
-# GitHub Copilot Enterprise 直连
+# codex-ghc-api-connection
 
 用户要求配置时，完成检查、登录、验证和写入。只要求检查时，不安装软件或启动登录。
 
