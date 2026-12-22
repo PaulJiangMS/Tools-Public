@@ -13,9 +13,10 @@
   host-specific system Git Credential Manager override.
 - [codex-ghc-api-connection](.github/skills/codex-ghc-api-connection/SKILL.md): Configure
   GitHub Copilot in Codex on Windows. Choose **Direct Connection** for Copilot
-  Enterprise with GitHub CLI and WebSocket, or **API Proxy** for an existing
-  local HTTP proxy (default `http://127.0.0.1:4141`). The PowerShell 7 setup
-  script verifies the selected connection before saving it.
+  Enterprise with GitHub CLI and WebSocket, or **API Proxy** to reuse a
+  compatible local gateway or install the included Node.js service
+  (default `http://127.0.0.1:4141`). The PowerShell 7 setup script verifies
+  the selected connection before saving it.
 
 ### Install on Windows
 
@@ -56,6 +57,13 @@ edits; a failed replacement attempts to restore the previous directory.
 Skills under `.github/skills` also serve as repository-local Copilot skills.
 `Windows/install.ps1` remains the separate software installer.
 
+For a new local proxy, setup checks for Node.js 22+ and GitHub CLI, installs
+missing dependencies through WinGet, and prompts for GitHub sign-in if needed.
+The included proxy forwards requests to GitHub Copilot Enterprise and starts
+at Windows sign-in for the current user. Pass `-NoAutoStart` to skip creating
+the shortcut, or remove the matching shortcut in `shell:startup`. Existing
+third-party proxies keep their own authentication and startup settings.
+
 ### Add a skill
 
 Create `.github/skills/<name>/SKILL.md` with `name` and `description` frontmatter.
@@ -67,4 +75,5 @@ listed files, so include any supporting scripts, references or templates.
 
 Run `.\Windows\tests\install-skills.tests.ps1` for the installer and
 `.\Windows\tests\codex-ghc-api-connection.tests.ps1` for the connection modes
-in PowerShell 7. Both use temporary destinations and mocks.
+in PowerShell 7. Both use temporary destinations and mocks. Run
+`node --test Windows/tests/codex-ghc-api-proxy.tests.mjs` for the HTTP proxy.

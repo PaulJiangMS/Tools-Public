@@ -6,6 +6,7 @@ param(
     [int]$ProxyPort = 4141,
     [switch]$Apply,
     [switch]$SetDefault,
+    [switch]$NoAutoStart,
     [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]{0,70}$')]
     [string]$Model = 'gpt-6.3-astra'
 )
@@ -38,6 +39,8 @@ $UseProxy = $Mode -eq 'Proxy'
 $Provider = if ($UseProxy) { 'copilot_api' } else { 'copilot-enterprise' }
 $Endpoint = if ($UseProxy) { "http://127.0.0.1:$ProxyPort" } else { 'https://api.enterprise.githubcopilot.com' }
 
+if ($UseProxy) { . (Join-Path $PSScriptRoot 'proxy.ps1') }
+
 function Find-GitHubCli {
     $command = Get-Command gh.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($command) { return $command.Source }
@@ -59,6 +62,10 @@ function Install-GitHubCli {
     return $installed
 }
 
+function Test-GitHubOverride {
+    return (Test-Path Env:GH_TOKEN) -or (Test-Path Env:GITHUB_TOKEN) -or (Test-Path Env:GH_DEBUG)
+}
+
 function Confirm-Login([string]$Gh) {
     & $Gh auth status --hostname github.com --active *> $null
     if ($LASTEXITCODE -eq 0) { return }
@@ -70,7 +77,27 @@ function Confirm-Login([string]$Gh) {
     if ($LASTEXITCODE -ne 0) { throw 'login_unverified' }
 }
 
-function New-Provider([string]$Gh) {
+function New-Provider([string]$Gh, [hashtable]$Plan) {
+    if ($UseProxy -and $Plan -and $Plan.Managed) {
+        $nodeCommand = ConvertTo-Json -InputObject $Plan.Node -Compress
+        $commandArgs = ConvertTo-Json -InputObject @($Plan.Entry, 'credential') -Compress
+        return @"
+[model_providers.$Provider]
+name = "Copilot Proxy"
+base_url = "$Endpoint"
+wire_api = "responses"
+supports_websockets = false
+request_max_retries = 3
+stream_max_retries = 3
+stream_idle_timeout_ms = 300000
+
+[model_providers.$Provider.auth]
+command = $nodeCommand
+args = $commandArgs
+timeout_ms = 5000
+refresh_interval_ms = 300000
+"@
+    }
     if ($UseProxy) {
         return @"
 [model_providers.$Provider]
@@ -101,7 +128,6 @@ timeout_ms = 5000
 refresh_interval_ms = 300000
 "@
 }
-
 
 function Merge-Config([string]$Original, [string]$Block) {
     $newline = [Environment]::NewLine
@@ -150,7 +176,6 @@ function Save-Config([string]$Path, [string]$Original, [string]$Updated, [bool]$
         if ([IO.File]::Exists($staged)) { [IO.File]::Delete($staged) }
     }
 }
-
 
 function Test-Provider([string]$Codex, [string]$Block) {
     $parent = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\', '/')
@@ -255,7 +280,7 @@ function Invoke-Setup([string]$ConfigDir) {
     }
     $pattern = '(?m)^[ \t]*\[?[ \t]*["'']?model_providers["'']?[ \t]*\.[ \t]*["'']?' + [regex]::Escape($Provider) + '["'']?[ \t]*(?:\.|\]|=)'
     $present = $original -match $pattern
-    if ($present -and (-not $Apply -or -not $SetDefault)) {
+    if ($present -and -not $UseProxy -and (-not $Apply -or -not $SetDefault)) {
         Report 'already_configured'
         return
     }
@@ -264,25 +289,36 @@ function Invoke-Setup([string]$ConfigDir) {
     $codex = Get-Command codex.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $codex) { throw 'codex_missing' }
     $gh = $null
+    $plan = $null
     if ($UseProxy) {
         if (-not $Apply) {
-            Report 'preflight' @{ endpoint = $Endpoint }
+            Report 'preflight' @{ endpoint = $Endpoint; node_available = [bool](Find-ProxyNode); provider_exists = $present }
             return
         }
-    } else {
+        $plan = Get-ProxyPlan
+        if (-not $plan.Managed -and $present -and -not $SetDefault) {
+            Report 'already_configured' @{ proxy = 'external' }
+            return
+        }
+    }
+    if (-not $UseProxy -or $plan.Managed) {
         $gh = Find-GitHubCli
-        $overridePresent = (Test-Path Env:GH_TOKEN) -or (Test-Path Env:GITHUB_TOKEN) -or (Test-Path Env:GH_DEBUG)
+        $overridePresent = Test-GitHubOverride
         if (-not $Apply) {
             Report 'preflight' @{ gh_installed = [bool]$gh; environment_override = $overridePresent }
             return
         }
         if ($overridePresent) { throw 'gh_environment_override' }
-        if (-not $gh) {
-            Report 'installing_github_cli'
-            $gh = Install-GitHubCli
-        }
     }
-    $block = New-Provider $gh
+    if ($UseProxy -and $plan.Managed -and -not $plan.Node) {
+        Report 'installing_node_lts'
+        $plan.Node = Install-ProxyNode
+    }
+    if ((-not $UseProxy -or $plan.Managed) -and -not $gh) {
+        Report 'installing_github_cli'
+        $gh = Install-GitHubCli
+    }
+    $block = New-Provider $gh $plan
     if ($present) {
         $expected = @(Get-ProviderLines $block)
         $current = @(Get-ProviderLines $original)
@@ -294,16 +330,30 @@ function Invoke-Setup([string]$ConfigDir) {
         $updated = Merge-Config $original $block
     }
 
-    if ($UseProxy) {
-        Report 'checking_proxy'
-        Confirm-Proxy
-    } else {
-        Confirm-Login $gh
-        Report 'checking_direct'
+    $details = @{ default_selected = [bool]$SetDefault; connection_verified = $true; websocket_verified = -not $UseProxy }
+    try {
+        if ($UseProxy -and $plan.Managed) { Install-ProxyRuntime $plan }
+        if ($gh) { Confirm-Login $gh }
+        if ($UseProxy) {
+            if ($plan.Managed) {
+                Start-ManagedProxy $plan $gh
+                if (-not $NoAutoStart) { Enable-ProxyStartup $plan }
+                $details.proxy = 'managed'
+                $details.autostart = [IO.File]::Exists($plan.Shortcut)
+            } else {
+                $details.proxy = 'external'
+            }
+            Report 'checking_proxy'
+        } else {
+            Report 'checking_direct'
+        }
+        Test-Provider $codex.Source $block
+        if ($original -cne $updated) { Save-Config $path $original $updated $exists }
+    } catch {
+        if ($UseProxy -and $plan.Managed) { Undo-ProxyStart $plan }
+        throw
     }
-    Test-Provider $codex.Source $block
-    if ($original -cne $updated) { Save-Config $path $original $updated $exists }
-    Report 'configured' @{ default_selected = [bool]$SetDefault; connection_verified = $true; websocket_verified = -not $UseProxy }
+    Report 'configured' $details
 }
 
 if ($MyInvocation.InvocationName -eq '.') { return }

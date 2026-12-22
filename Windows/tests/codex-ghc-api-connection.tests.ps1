@@ -24,6 +24,9 @@ function Invoke-ProxyTest([switch]$SwitchDefault, [switch]$FailProbe, [int]$Port
         [pscustomobject]@{ Source = 'mock-codex' }
     }
 
+    function Test-ProxyListening { return $true }
+    function Get-ProxyOwner { return $null }
+    function Get-ProxyLayout { @{ Managed = $true } }
     function Find-GitHubCli { throw 'Proxy mode checked gh.' }
     function Install-GitHubCli { throw 'Proxy mode installed gh.' }
     function Confirm-Login { throw 'Proxy mode started a login.' }
@@ -42,6 +45,81 @@ function Invoke-ProxyTest([switch]$SwitchDefault, [switch]$FailProbe, [int]$Port
 
     $events = @(Invoke-Setup $folder)
     $events[-1] | ConvertFrom-Json
+}
+
+function Test-ManagedInstall {
+    . $setup -Mode Proxy -Apply -ProxyPort 47519
+    $fixture = Join-Path $folder 'managed'
+    $settings = Join-Path $fixture 'config.toml'
+    $trace = [Collections.Generic.List[string]]::new()
+    $case = @{ Cancel = $false; Fail = $true; Running = $false }
+
+    function Get-Command {
+        param($Name, $CommandType, $ErrorAction)
+        Assert ($Name -eq 'codex.exe') 'Unexpected executable.'
+        [pscustomobject]@{ Source = 'mock-codex' }
+    }
+    function Get-ProxyLayout {
+        @{ Root = $fixture; Entry = Join-Path $fixture 'api-proxy.mjs'; Managed = $true
+           Shortcut = Join-Path $fixture 'test.lnk'; Started = $null; NewShortcut = $false }
+    }
+    function Test-ProxyListening { return $case.Running }
+    function Get-ProxyOwner { if ($case.Running) { return $true } }
+    function Test-GitHubOverride { return $false }
+    function Find-ProxyNode { if ($case.Running) { return 'node.exe' } }
+    function Install-ProxyNode { $trace.Add('node'); return 'node.exe' }
+    function Find-GitHubCli { return 'gh.exe' }
+    function Confirm-Login {
+        Assert ([IO.File]::Exists((Join-Path $fixture 'api-proxy.mjs'))) 'Runtime missing before login.'
+        $trace.Add('authorize')
+        if ($case.Cancel) { throw 'login_incomplete' }
+    }
+    function Start-ManagedProxy($Plan, $Gh) {
+        if (-not $Plan.Listening) { $trace.Add('start') }
+    }
+    function Enable-ProxyStartup($Plan) {
+        if (-not $case.Running) { $trace.Add('startup'); $Plan.NewShortcut = $true }
+    }
+    function Undo-ProxyStart($Plan) {
+        if ($Plan.NewShortcut) { $trace.Add('undo') }
+    }
+    function Test-Provider($Codex, $Block) {
+        Assert ($Block.Contains('[model_providers.copilot_api.auth]')) 'Missing local helper.'
+        Assert (-not $Block.Contains('gh.exe')) 'Upstream credentials exposed to the local client.'
+        $trace.Add('verify')
+        if ($case.Fail) { throw 'simulated_failure' }
+    }
+
+    try {
+        $failure = $null
+        try { Invoke-Setup $fixture | Out-Null } catch { $failure = $_.Exception.Message }
+        Assert ($failure -eq 'simulated_failure') 'Expected a failed model probe.'
+        Assert (($trace -join ',') -eq 'node,authorize,start,startup,verify,undo') 'Bad setup or rollback order.'
+        Assert (-not [IO.File]::Exists($settings)) 'Saved a failed setup.'
+
+        $trace.Clear()
+        $case.Cancel = $true
+        $failure = $null
+        try { Invoke-Setup $fixture | Out-Null } catch { $failure = $_.Exception.Message }
+        Assert ($failure -eq 'login_incomplete') 'Login failure not reported.'
+        Assert (($trace -join ',') -eq 'node,authorize') 'Started a service after cancellation.'
+
+        $case.Cancel = $false
+        $case.Fail = $false
+        $trace.Clear()
+        Invoke-Setup $fixture | Out-Null
+        Assert ([IO.File]::Exists($settings)) 'Working proxy not saved.'
+        $before = [IO.File]::ReadAllText($settings)
+        $case.Running = $true
+        $trace.Clear()
+        Invoke-Setup $fixture | Out-Null
+        Assert (($trace -join ',') -eq 'authorize,verify') 'Reinstalled or restarted an active proxy.'
+        Assert ($before -ceq [IO.File]::ReadAllText($settings)) 'Repeated setup rewrote the profile.'
+    } finally {
+        [IO.File]::Delete($settings)
+        [IO.File]::Delete((Join-Path $fixture 'api-proxy.mjs'))
+        if ([IO.Directory]::Exists($fixture)) { [IO.Directory]::Delete($fixture) }
+    }
 }
 
 try {
@@ -79,6 +157,7 @@ try {
     try { Invoke-ProxyTest -SwitchDefault -Port 5555 } catch { $failure = $_.Exception.Message }
     Assert ($failure -eq 'provider_conflict') 'Mismatched proxy should not be replaced.'
     Assert ([IO.File]::ReadAllText($path) -ceq $switched) 'Conflicting proxy changed settings.'
+    Test-ManagedInstall
     Write-Output 'Connection mode tests passed.'
 } finally {
     if ([IO.File]::Exists($path)) { [IO.File]::Delete($path) }

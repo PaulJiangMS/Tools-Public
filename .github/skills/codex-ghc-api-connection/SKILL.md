@@ -1,6 +1,6 @@
 ---
 name: codex-ghc-api-connection
-description: "为 Codex 配置 GitHub Copilot 连接。先让用户选择 Direct Connection（企业直连）或 API Proxy（本地代理），验证所选连接后按需设为默认。"
+description: "为 Codex 配置 GitHub Copilot 连接。先让用户选择 Direct Connection（企业直连）或 API Proxy（本地代理），自动部署代理、引导登录、配置自启并验证连接。"
 ---
 
 # codex-ghc-api-connection
@@ -12,7 +12,7 @@ description: "为 Codex 配置 GitHub Copilot 连接。先让用户选择 Direct
 **你想用哪种方式连接 GitHub Copilot？**
 
 1. **Direct Connection**：直连 GitHub Copilot Enterprise，使用 GitHub CLI 登录，走 WebSocket。
-2. **API Proxy**：连接已运行的本地代理，默认地址为 `http://127.0.0.1:4141`，走 HTTP。
+2. **API Proxy**：使用本地 HTTP 代理，默认 `http://127.0.0.1:4141`。自动复用已有代理，或安装内置 Node.js 服务并设为登录时启动。
 
 有单选控件时优先使用。用户已指定方式时直接沿用，不重复询问。未选定或取消时不执行预检、安装、登录、试连或写入。只询问原理时直接回答。
 
@@ -36,7 +36,13 @@ pwsh -NoProfile -File ./scripts/setup.ps1 -Mode Proxy
 pwsh -NoProfile -File ./scripts/setup.ps1 -Mode Proxy -Apply
 ```
 
-代理负责上游认证，不安装或调用 GitHub CLI。若用户指定其他本地端口，两条命令都追加 `-ProxyPort` 和端口号。脚本检查代理的 `/models`，再通过 Responses 接口验证模型回复。代理未启动或未授权时，提示用户检查代理服务、端口或登录状态，不自动切换连接方式。
+自动处理以下步骤，用户无需手动安装代理。指定其他端口时两条命令都追加 `-ProxyPort` 和端口号。
+
+1. 若端口上已有兼容服务，检查其模型目录并复用，不接管该服务的登录或启动项。遇到不兼容服务时停止，不结束占用端口的进程。
+2. 若没有服务，检查 Node.js 22 或更高版本，缺少时用 WinGet 安装 LTS。把内置代理安装到当前用户的应用数据目录。它只监听 `127.0.0.1`，只向 GitHub Copilot Enterprise 转发模型请求。
+3. 内置代理使用 GitHub CLI 登录；缺少时自动安装。出现授权窗口时，请用户在 GitHub 确认账号和权限。不要在聊天里收集令牌或设备码。
+4. 后台启动代理并等待就绪，在当前用户的 Windows 启动文件夹创建快捷方式。若不需要新增自启，执行时追加 `-NoAutoStart`。要关闭已有自启，打开 `shell:startup`，移除对应端口的 `Codex Copilot API Proxy` 快捷方式。
+5. 用临时配置验证 Responses 请求。成功后保存 Codex 设置。失败时撤销本次新建的启动项和进程，保留既有服务和配置。
 
 ## 验证与保存
 

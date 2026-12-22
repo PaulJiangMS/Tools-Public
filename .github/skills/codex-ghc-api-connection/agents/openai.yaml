@@ -1,4 +1,4 @@
 interface:
   display_name: "codex-ghc-api-connection"
-  short_description: "选择 Direct Connection 或 API Proxy，配置并验证 Codex 的 Copilot 连接"
+  short_description: "选择 Direct Connection 或 API Proxy，自动安装、授权并验证连接"
   default_prompt: "用 $codex-ghc-api-connection 帮我配置 GitHub Copilot，先让我选择 Direct Connection 或 API Proxy。"

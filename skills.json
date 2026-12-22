@@ -10,11 +10,13 @@
     },
     {
       "name": "codex-ghc-api-connection",
-      "description": "Choose Direct Connection (Copilot Enterprise via GitHub CLI) or API Proxy (local HTTP) and verify the selected connection in Codex.",
+      "description": "Connect Codex to GitHub Copilot Enterprise directly or set up a local Node.js proxy with GitHub login and Windows startup.",
       "files": [
         "SKILL.md",
         "agents/openai.yaml",
-        "scripts/setup.ps1"
+        "scripts/setup.ps1",
+        "scripts/proxy.ps1",
+        "scripts/api-proxy.mjs"
       ]
     }
   ]
