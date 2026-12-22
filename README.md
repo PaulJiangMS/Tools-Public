@@ -12,9 +12,10 @@
   desktop Azure Repos worktree authentication failures and, with approval, use a
   host-specific system Git Credential Manager override.
 - [codex-ghc-api-connection](.github/skills/codex-ghc-api-connection/SKILL.md): Configure
-  GitHub Copilot Enterprise in Codex on Windows with GitHub CLI authentication.
-  The setup script uses PowerShell 7 and verifies the WebSocket connection before
-  saving the provider.
+  GitHub Copilot in Codex on Windows. Choose **Direct Connection** for Copilot
+  Enterprise with GitHub CLI and WebSocket, or **API Proxy** for an existing
+  local HTTP proxy (default `http://127.0.0.1:4141`). The PowerShell 7 setup
+  script verifies the selected connection before saving it.
 
 ### Install on Windows
 
@@ -39,7 +40,7 @@ From a local checkout, use `-SourcePath` to install without network access:
 .\Windows\install-skills.ps1 -SourcePath . -Skill ghc-worktree-fix
 ```
 
-To install the direct connection skill in the default Codex skills directory:
+To install the Copilot connection skill in the default Codex skills directory:
 
 ```powershell
 .\Windows\install-skills.ps1 -Skill codex-ghc-api-connection -Destination (Join-Path $HOME '.codex\skills')
@@ -64,6 +65,6 @@ single hyphens between words. File paths are relative to the skill directory;
 use `/` for nested resources and include `SKILL.md`. The installer copies only
 listed files, so include any supporting scripts, references or templates.
 
-Run the installer tests with `.\Windows\tests\install-skills.tests.ps1`. They use
-temporary destinations and mocked downloads; they do not modify personal skills
-or execute remediation commands.
+Run `.\Windows\tests\install-skills.tests.ps1` for the installer and
+`.\Windows\tests\codex-ghc-api-connection.tests.ps1` for the connection modes
+in PowerShell 7. Both use temporary destinations and mocks.

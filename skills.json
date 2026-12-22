@@ -10,7 +10,7 @@
     },
     {
       "name": "codex-ghc-api-connection",
-      "description": "Configure GitHub Copilot Enterprise in Codex using GitHub CLI authentication and verify the WebSocket connection.",
+      "description": "Choose Direct Connection (Copilot Enterprise via GitHub CLI) or API Proxy (local HTTP) and verify the selected connection in Codex.",
       "files": [
         "SKILL.md",
         "agents/openai.yaml",
